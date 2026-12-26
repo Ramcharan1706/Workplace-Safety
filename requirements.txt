@@ -1,16 +1,13 @@
-numpy
+numpy>=1.26,<3
+ultralytics>=8.3,<9
+opencv-python>=4.9,<5
+streamlit>=1.49,<2
+streamlit-webrtc>=0.63,<1
+psycopg[binary]>=3.2,<4
+pandas>=2.2,<4
 scikit-learn
 scikit-image
 matplotlib
 seaborn
 Pillow
 joblib
-ultralytics
-# Reinstall headless OpenCV after ultralytics dependency resolution
-# so cloud builds do not require GUI/OpenGL runtime libs.
-opencv-python-headless==4.13.0.92
-streamlit
-pandas
-fastapi
-uvicorn[standard]
-python-multipart

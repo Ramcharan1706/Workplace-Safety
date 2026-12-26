@@ -1,20 +1,19 @@
-"""CSV export helpers for analytics snapshots."""
-
-from __future__ import annotations
-
+"""CSV serialization for summary reports, including unavailable metrics."""
 import csv
+from io import StringIO
 from pathlib import Path
 
+def summary_csv(summary: dict) -> bytes:
+    out=StringIO()
+    writer=csv.writer(out)
+    writer.writerow(["metric","value"])
+    for key,value in summary.items():
+        if not isinstance(value,(dict,list)):
+            writer.writerow([key,"N/A" if value is None else value])
+    return out.getvalue().encode("utf-8")
 
-def export_summary_to_csv(summary: dict, target_path: str | Path) -> Path:
-    target = Path(target_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-
-    with target.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerow(["metric", "value"])
-        writer.writerow(["total_workers_detected", summary.get("total_workers_detected", 0)])
-        writer.writerow(["total_violations", summary.get("total_violations", 0)])
-        writer.writerow(["compliance_rate", f"{float(summary.get('compliance_rate', 0.0)):.6f}"])
-
+def export_summary_to_csv(summary: dict,target_path: str|Path) -> Path:
+    target=Path(target_path)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    target.write_bytes(summary_csv(summary))
     return target

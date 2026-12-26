@@ -59,7 +59,7 @@ def make_violation_figure(distribution: dict[str, int]):
     fig, ax = plt.subplots(figsize=(8, 5), dpi=100)
 
     labels = list(distribution.keys()) or ["No violations"]
-    values = list(distribution.values()) or [1]
+    values = list(distribution.values()) or [0]
 
     palette = [COLOR_DANGER, COLOR_WARNING, COLOR_PRIMARY, COLOR_SECONDARY, COLOR_SAFE]
     colors_list = [palette[idx % len(palette)] for idx in range(len(labels))]

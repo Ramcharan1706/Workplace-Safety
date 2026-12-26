@@ -1,148 +1,157 @@
-# AI-Powered Real-Time Workplace Safety Monitoring & Analytics System
+# Workplace Safety AI — v2
 
-Production-ready AI platform for monitoring worker safety in live video streams.
+A vision-assisted workplace PPE and machinery monitoring **prototype**. It is not
+a certified safety system or a substitute for human supervision.
 
-The system does not stop at object detection. It adds deterministic safety reasoning,
-person-level scoring, explainable outputs, alerts, and analytics for operational decisions.
+## Improvements
 
-## Project Idea
+- Canonical PPE / worker / machinery class names, including color variants and
+  explicit missing-PPE classes.
+- Tri-state checks: observed present, potentially missing, or unknown. Missing
+  model capability, low confidence, cropped workers and conflicting evidence are
+  never treated as proof of compliance. Image folder labels do not affect inference.
+- Body-region and one-to-one PPE association; per-camera IoU track IDs.
+- Image-space machinery proximity flags, including overlapping boxes. Danger
+  remains active when PPE verification is unavailable. Distance is normalized by
+  frame diagonal (not a physical or calibrated distance).
+- Separate worker-track counts, person observations, check coverage, confirmed
+  compliance and new incidents. Incidents are deduplicated until a known rule clears
+  or the track expires.
+- Browser live WebRTC camera, snapshots, local webcam, one or multiple uploaded
+  video files, and uploaded/sample images. Video files stop at EOF; temporary files
+  and captures are cleaned up. Multiple file feeds are processed sequentially,
+  not synchronized real-world CCTV.
+- Neon PostgreSQL session and incident history with transactional, idempotent saves,
+  parameterized queries, scoped access, CSV exports and a retry flow.
+- Local SQLite storage when no database URL is configured. A failed Neon save
+  is shown to the user and not silently redirected to a different database.
+- Regression tests and a GitHub Actions workflow.
 
-This project works as a digital safety supervisor:
+## Setup
 
-1. Detect workers and PPE in real time.
-2. Evaluate safety policy using explicit rules.
-3. Explain every decision in plain language.
-4. Trigger alerts for high-risk situations.
-5. Track trends and compliance improvements over time.
-
-## What Makes It Unique
-
-1. Vision + Rule Intelligence
-	YOLOv8 detects objects, then a transparent rule engine evaluates workplace safety logic.
-
-2. Dynamic Safety Score per Person
-	Each worker gets a live score from 0-100 using PPE + machinery distance context.
-
-3. Explainable AI Decisions
-	Every assessment includes status, reason, confidence, and triggered rule ID.
-
-4. Multi-Camera Aggregation
-	Supports webcam, video input, and simulated multi-feed monitoring with unified analytics.
-
-5. Before vs After Analytics
-	Compares safety metrics across sessions to show measurable improvement.
-
-## End-to-End Flowchart
-
-```mermaid
-flowchart LR
-	 A[Video Input\nWebcam / Video File / Multi-Camera] --> B[YOLOv8 Detection\nPerson / Helmet / Vest / Machinery]
-	 B --> C[Association Layer\nPPE Matching + Machinery Distance]
-	 C --> D[Rule Engine\nSafety Policy Evaluation]
-	 D --> E[Safety Scoring\n0-100 per Person]
-	 E --> F[Explainability\nStatus + Reason + Confidence + Rule]
-	 F --> G[Live Overlay\nBoxes + Labels + FPS + Risk Colors]
-	 F --> H[Alerts\nOn-Screen + Optional Sound]
-	 F --> I[Event Logs\nTimestamped Violations]
-	 I --> J[Analytics Engine\nKPIs + Distributions + Trends]
-	 J --> K[Before vs After\nImprovement Analysis]
-	 J --> L[CSV Export\nReports]
-```
-
-## Rule-Based Safety Logic
-
-1. If person detected and helmet missing -> Unsafe (High Risk)
-2. If vest missing -> Warning
-3. If person too close to machinery -> Dangerous
-4. If PPE complete and safe distance maintained -> Safe
-
-Each rule result is logged with reasoning and confidence context.
-
-## Safety Scoring Model
-
-- Helmet: +40
-- Vest: +30
-- Safe machinery distance: +30
-- Rule violations apply penalties
-- Final score is clamped to 0-100
-
-Risk levels:
-
-- Green: Safe
-- Yellow: Warning
-- Red: Danger
-
-## Current Module Map
-
-- core: detection, association, rules, scoring, explainability, pipeline orchestration, overlays
-- video: webcam/file/multi-camera source adapters
-- alerts: visual and optional sound alert manager
-- analytics: KPI aggregation, trends, before-vs-after comparison
-- storage: violation event logger and analytics CSV export
-- ui: dashboard chart builders
-- training: YOLO dataset structure and training/evaluation guide
-
-## Run Locally
-
-1. Install dependencies
+Python 3.12 is recommended. Use a clean virtual environment.
 
 ```bash
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-2. Start Streamlit app
-
-```bash
 streamlit run main.py
 ```
 
-This project includes `.streamlit/config.toml` with `fileWatcherType = "none"` to avoid
-PyTorch class-path inspection warnings on some Windows setups.
+### 1. Model weights
 
-## Deploy to Streamlit Cloud
+The application prefers `models/ppe.pt`, otherwise uses the original
+`yolov8n.pt` in the repository. The generic weights cannot verify dedicated PPE
+classes. The model capability panel shows unavailable checks; Unknown is
+reported instead of falsely marking them compliant.
 
-This project is configured for seamless deployment to [Streamlit Cloud](https://streamlit.io/cloud):
+Train/evaluate a PPE detector using [training/README.md](training/README.md).
+Use a trusted local .pt file configured by `WPS_YOLO_MODEL`. Only load model
+weights from an authorized, trusted source.
 
-1. **Push repository to GitHub**
-	- Ensure all files including `requirements.txt`, `packages.txt`, and `.streamlit/config.toml` are committed
+### 2. Neon database
 
-2. **Deploy via Streamlit Cloud**
-	- Go to https://share.streamlit.io/
-	- Connect your GitHub repository
-	- Select the repository and branch
-	- Click "Deploy"
+1. Create a Neon PostgreSQL project/database in your own account.
+2. Get your **pooled connection string**, with TLS and channel binding enabled.
+3. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` (ignored
+   by Git). Replace the example database URI and access code with secure values.
+   Or set equivalent environment variables; .env.example is a template, not
+   automatically loaded.
 
-3. **Configuration Files Used**
-	- `requirements.txt`: Python dependencies (uses `opencv-python-headless` for headless environments)
-	- `packages.txt`: System-level dependencies for OpenCV/GLib runtime (libsm6, libxext6, libgl1, libglib2.0-0t64, etc.)
-	- `.streamlit/config.toml`: Optimized settings for Cloud deployment
-	- `runtime.txt`: Specifies Python version (3.12)
+```toml
+DATABASE_URL = "postgresql://USER:PASSWORD@NEON-POOLER-HOST/DB?sslmode=require&channel_binding=require"
+WPS_ACCESS_CODE = "replace-with-your-long-random-access-code"
+WPS_WORKSPACE_ID = "workplace-safety"
+WPS_YOLO_MODEL = "models/ppe.pt"
+```
 
-**Note:** The app uses headless mode on the cloud, so webcam input will only work when users upload video files or the system accesses video URLs via network streams.
+For stronger certificate verification, use a Neon-supported verified TLS
+configuration (see [Neon secure connections](https://neon.com/docs/connect/connect-securely)).
+Never commit actual credentials, even on a private repository. Rotate any
+credentials accidentally exposed. Configure equivalent secrets on hosted Streamlit.
 
-3. In the sidebar
+4. Start the app, unlock the workspace and click **Test database connection**.
+   The version-1 schema is initialized with idempotent SQL. The database role
+   needs permission to create the schema tables/indexes on first use and write/read
+   them afterwards. You can also run [001_neon.sql](storage/migrations/001_neon.sql)
+   in the Neon SQL editor before deployment.
+5. Finish a monitoring session. Verify it is saved and refresh **Saved history**.
 
-- Select input mode: Webcam, Video File, or Multi-Camera Simulation
-- Set YOLO model path
-- Tune confidence/IoU thresholds
-- Start monitoring
+Database tables:
+- wps_monitoring_sessions: source, model, timestamps and JSONB summary per session.
+- wps_violation_events: timestamped, deduplicated incidents with rule IDs,
+  track IDs, reason, confidence and optional score.
 
-## Data, Training, and Evaluation
+No raw camera frames, faces or videos are stored in the database. It stores
+metadata, not worker identities. Configure data retention before use with people.
+The access code protects shared history for this prototype; it is not enterprise
+authentication or RBAC. Move to proper identity-based authentication, access policies
+and per-tenant roles before hosting for multiple organizations.
 
-- Dataset format and template are under training/
-- Use Ultralytics YOLO training flow with augmentation
-- Track mAP50-95, precision, and recall during validation
+Without DATABASE_URL, SQLite is used locally. Without an access code the workspace
+is scoped to the current browser session; set a private access code and workspace ID
+if persistent shared history across browser sessions is required.
 
-See training/README.md for full steps.
+### 3. Browser video
 
-## Logs and Exports
+Use localhost or HTTPS with camera permission. Hosted networks may require your
+own TURN ICE server; set WPS_ICE_SERVERS as a JSON list of server objects in secrets.
+Choose Browser live camera, prepare it, start the component, then stop the camera
+and finish/save. Media processing ends at the configured duration. Sound alerts
+depend on browser autoplay permission. Camera snapshots and video upload are
+alternatives.
 
-- Violation logs: results/violations_log.csv
-- Analytics summary export: results/analytics_summary.csv
+Sessions are saved when finished, not continuously. If a save fails, retry before
+starting another session; the pending session stays in the current browser tab.
+An app or browser restart can lose unsaved data.
 
-## Notes
+## Analytics
 
-- For accurate helmet and vest detection, use a PPE-trained YOLO model.
-- Default runtime model path is configurable in config.py.
-- Streamlit Cloud deployment uses `runtime.txt` to pin Python 3.11. This avoids binary wheel issues on newer Python versions.
-- Server deployments should use `opencv-python-headless` (already set in `requirements.txt`) instead of GUI OpenCV packages.
+Observed compliance = observed safe assessments / all person observations,
+including unknown observations, with N/A when all are unknown. Full-check coverage
+measures observations with all three checks available. Individual PPE rates use
+known checks and report their coverage alongside. Workers are **estimated track
+IDs**, not unique real people; the simple IoU tracker can switch IDs or create new
+ones under occlusion or fast movement. Event counts are new potential incidents,
+not frame counts. Compare equivalent sessions, not raw totals across different
+durations and inputs. Scores are N/A when any required check is unknown. Evidence confidence is the minimum
+of the person confidence and associated PPE evidence confidences; it is not a calibrated
+probability of safety. Absence of a detection does not prove absence in the real world.
+
+## Tests
+
+```bash
+python -m compileall -q core analytics storage video ui main.py training
+python -m unittest discover -s tests -v
+```
+
+For an optional live-Neon integration test, set WPS_TEST_DATABASE_URL to a
+dedicated, disposable PostgreSQL database using secure Neon connection parameters.
+The test initializes the schema, checks transaction replay and scoped history,
+then deletes its own test rows. Do not use a production database.
+
+The regression suite uses synthetic detections and SQLite to validate rules and
+storage without requiring model weights. The live camera and actual detection model
+must be tested separately; no accuracy or uptime guarantees are made.
+
+## Remaining work before real-world deployment
+
+- Train validated PPE weights and benchmark with independent recordings.
+- Validate camera zones or calibrated physical distances rather than using pixel geometry.
+- Replace the lightweight tracker with a validated multi-object tracker (e.g. ByteTrack) if necessary.
+- Add robust authentication, per-site permissions, access auditing, persistent event queues,
+  retention controls, and tested monitoring failure alarms.
+- Evaluate CPU/GPU throughput, camera reconnect behavior, and deployment dependencies.
+
+## Repository hygiene
+
+Generated caches, logs, secrets, trained caches and local DB files are excluded
+from future tracking by .gitignore. If already tracked in an older checkout,
+review and untrack generated artifacts (without deleting local files):
+
+```bash
+git rm -r --cached --ignore-unmatch __pycache__ core/__pycache__ analytics/__pycache__ alerts/__pycache__ storage/__pycache__ video/__pycache__ ui/__pycache__ results models/X.npy models/Y.npy
+```
+
+Keep the original sample data and authorized model weights separately from application updates.
