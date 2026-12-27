@@ -46,11 +46,11 @@ class YoloDetector:
                 self._model = model
             return DetectionModelInfo(self.model_path, sorted(self._available_classes))
 
-    def detect(self, frame_bgr: np.ndarray) -> list[Detection]:
+    def detect(self, frame_bgr: np.ndarray, *, confidence=None, iou=None) -> list[Detection]:
         self.load()
         with self._lock:
-            results = self._model.predict(frame_bgr, conf=self.conf_threshold,
-                                          iou=self.iou_threshold, verbose=False)
+            results = self._model.predict(frame_bgr, conf=self.conf_threshold if confidence is None else confidence,
+                                          iou=self.iou_threshold if iou is None else iou, max_det=100, verbose=False)
             detections = []
             if not results or results[0].boxes is None:
                 return detections
@@ -60,3 +60,19 @@ class YoloDetector:
                     bbox = tuple(int(v) for v in box.xyxy[0].tolist())
                     detections.append(Detection(label, float(box.conf.item()), bbox))
             return detections
+
+class ConfiguredDetector:
+    """Per-run thresholds around a shared, thread-safe model instance."""
+    def __init__(self, model: YoloDetector, confidence: float, iou: float):
+        self.model = model
+        self.confidence = confidence
+        self.iou = iou
+
+    def available_classes(self):
+        return self.model.available_classes()
+
+    def supports_any_class(self, labels):
+        return self.model.supports_any_class(labels)
+
+    def detect(self, frame):
+        return self.model.detect(frame, confidence=self.confidence, iou=self.iou)

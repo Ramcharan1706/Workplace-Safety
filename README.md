@@ -1,9 +1,14 @@
-# Workplace Safety AI — v2
+# Workplace Safety AI — V2.1 Public Demo
 
 A vision-assisted workplace PPE and machinery monitoring **prototype**. It is not
 a certified safety system or a substitute for human supervision.
 
 ## Improvements
+
+- Public access: no passwords, access codes or user-supplied workspace IDs.
+- Anonymous server-side session isolation, optional report persistence and nonblocking database errors.
+- Redesigned dashboard with built-in demo video, clear input selection, live progress and exportable reports.
+- Bounded public demo resource usage and shared model instance.
 
 - Canonical PPE / worker / machinery class names, including color variants and
   explicit missing-PPE classes.
@@ -50,20 +55,21 @@ Train/evaluate a PPE detector using [training/README.md](training/README.md).
 Use a trusted local .pt file configured by `WPS_YOLO_MODEL`. Only load model
 weights from an authorized, trusted source.
 
-### 2. Neon database
+### 2. Optional Neon database
+
+No sign-in, workspace identifier or access code is required for the app.
 
 1. Create a Neon PostgreSQL project/database in your own account.
 2. Get your **pooled connection string**, with TLS and channel binding enabled.
 3. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` (ignored
-   by Git). Replace the example database URI and access code with secure values.
+   by Git). Uncomment DATABASE_URL and replace the example URI with your private connection string.
    Or set equivalent environment variables; .env.example is a template, not
    automatically loaded.
 
 ```toml
 DATABASE_URL = "postgresql://USER:PASSWORD@NEON-POOLER-HOST/DB?sslmode=require&channel_binding=require"
-WPS_ACCESS_CODE = "replace-with-your-long-random-access-code"
-WPS_WORKSPACE_ID = "workplace-safety"
-WPS_YOLO_MODEL = "models/ppe.pt"
+# Optional, if you have actual PPE-trained weights:
+# WPS_YOLO_MODEL = "models/ppe.pt"
 ```
 
 For stronger certificate verification, use a Neon-supported verified TLS
@@ -71,12 +77,12 @@ configuration (see [Neon secure connections](https://neon.com/docs/connect/conne
 Never commit actual credentials, even on a private repository. Rotate any
 credentials accidentally exposed. Configure equivalent secrets on hosted Streamlit.
 
-4. Start the app, unlock the workspace and click **Test database connection**.
+4. Start the app, select an input, and optionally select **Save report metadata to database**.
    The version-1 schema is initialized with idempotent SQL. The database role
    needs permission to create the schema tables/indexes on first use and write/read
    them afterwards. You can also run [001_neon.sql](storage/migrations/001_neon.sql)
    in the Neon SQL editor before deployment.
-5. Finish a monitoring session. Verify it is saved and refresh **Saved history**.
+5. Finish an analysis, check the save status and refresh **Saved history** within the current tab.
 
 Database tables:
 - wps_monitoring_sessions: source, model, timestamps and JSONB summary per session.
@@ -85,13 +91,20 @@ Database tables:
 
 No raw camera frames, faces or videos are stored in the database. It stores
 metadata, not worker identities. Configure data retention before use with people.
-The access code protects shared history for this prototype; it is not enterprise
-authentication or RBAC. Move to proper identity-based authentication, access policies
-and per-tenant roles before hosting for multiple organizations.
+Each browser tab gets its own opaque server-generated history scope. The legacy
+database column named workspace_id remains an internal database key for
+compatibility; it is never a setting or input. Previously saved shared-workspace
+records remain untouched and are not exposed in the public app.
 
-Without DATABASE_URL, SQLite is used locally. Without an access code the workspace
-is scoped to the current browser session; set a private access code and workspace ID
-if persistent shared history across browser sessions is required.
+Without DATABASE_URL, analysis works immediately, using current-tab memory;
+visitors can optionally save metadata to local SQLite. Streamlit Cloud local
+disk is not a durable persistence guarantee. A configured but unreachable
+Neon connection only prevents saving/retrieving metadata; monitoring and
+downloads still work. Saved records are retained in Neon for the owner,
+but anonymous visitors cannot retrieve them from a new browser session.
+Export reports before closing the tab. Set a retention policy in the database
+before collecting real workplace footage. For cross-device history and team
+access, implement real per-user authentication rather than a shared access code.
 
 ### 3. Browser video
 
@@ -102,9 +115,34 @@ and finish/save. Media processing ends at the configured duration. Sound alerts
 depend on browser autoplay permission. Camera snapshots and video upload are
 alternatives.
 
-Sessions are saved when finished, not continuously. If a save fails, retry before
-starting another session; the pending session stays in the current browser tab.
-An app or browser restart can lose unsaved data.
+Sessions are saved only if the visitor opts in, after analysis. Failed saves can
+be retried from Saved history; other analyses are not blocked. Pending reports
+remain in the current tab and can be lost on app/browser restart.
+
+### 4. Public demo limits
+
+The default input is the bundled demo video when available. Browser live camera,
+camera snapshot and uploaded files are alternatives. Local-host camera access
+is disabled by default; enable WPS_ENABLE_LOCAL_CAMERA=1 only on a trusted
+local machine. The app limits video uploads to 30 MB per file / 60 MB aggregate
+(up to three), photos to 5 MB each (up to 12), longest inference dimension to
+960 px, each run to 90 seconds and 240 processed frames, and persisted incident
+detail to 1,000 rows. Summary counts include incidents whose detail exceeded
+the limit. These are prototype resource protections, not a complete abuse
+prevention or production security solution.
+
+### 5. Streamlit Community Cloud
+
+Use the existing application connected to the repository's main branch, main.py,
+and Python 3.12. Push the V2.1 files and allow Streamlit to rebuild. Under Settings
+→ Secrets, keep DATABASE_URL if you have Neon configured; otherwise use the app
+without it. Remove old WPS_ACCESS_CODE and WPS_WORKSPACE_ID settings (the new
+code ignores them). The default bundled model is yolov8n.pt. Only set
+WPS_YOLO_MODEL to models/ppe.pt after placing verified weights at that path.
+No new Streamlit application or domain is needed.
+
+See [IMPROVEMENTS.md](IMPROVEMENTS.md) for the plan and [REPOSITORY_REVIEW.md](REPOSITORY_REVIEW.md)
+for proposed cleanup. The public update deletes no files.
 
 ## Analytics
 
